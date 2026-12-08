@@ -94,6 +94,35 @@ Lý do chọn, và một rủi ro khi chuyển sang dữ liệu thật.
 * **Lý do chọn (`threshold = 0.15, eps = 0.8`):** Trên tập tuning (seed 0–4), cấu hình có F1 cao nhất là `threshold = 0.3, eps = 0.8` (`F1 = 0.5045`), nhưng lại làm mất tới `97.98%` điểm chướng ngại thấp (`low_obstacle_points_lost = 0.9798`) và `12.91%` điểm xe/người. Giữ `threshold = 0.15` bảo toàn được phần lớn điểm vật cản thấp (`low_obstacle_points_lost = 0.4390` trên tuning, `0.4547` trên held-out), đồng thời tăng `eps` lên `0.8` giúp giảm hiện tượng tách cụm ở xa, nâng F1 trên held-out từ `0.3122` lên `0.3410` và `mean_iou` từ `0.4851` lên `0.4955` mà không làm giảm recall (`0.8043`).
 * **Rủi ro khi chuyển sang dữ liệu thật (KITTI / VinFast):** Đường thật có dốc, gồ ghề hoặc nhiều mặt phẳng cục bộ (lề đường, ngã tư) khiến một mặt phẳng RANSAC toàn cục dễ cắt nhầm phần dưới vật thể hoặc bỏ sót mặt đường cong; ngoài ra box thẳng trục (`yaw = 0`) của DBSCAN cho IoU thấp với xe xoay góc và không tách được các xe/người đi sát nhau.
 
+## Bonus (nếu làm)
+
+**Bonus A: Chạy mô hình Depth Anything V2 Small thật trên MuJoCo (`seed 0`) và TUM (`results/depth_hf.json`, `results/depth_hf_metric.json`, `results/tum_hf.csv`).**
+
+1. **So sánh trên ảnh MuJoCo (`seed 0`):**
+
+| Mô hình | align | AbsRel | RMSE (m) | δ1 | scale |
+|---|---|---:|---:|---:|---:|
+| `Depth-Anything-V2-Small-hf` (relative) | none | 1.0694 | 13.073 | 0.042 | 1.0000 |
+| `Depth-Anything-V2-Small-hf` (relative) | median | 2.3099 | 34.484 | 0.275 | 5.4283 |
+| `Depth-Anything-V2-Small-hf` (relative) | lsq_depth | 0.7322 | 2.727 | 0.223 | 0.0000 |
+| `Depth-Anything-V2-Small-hf` (relative) | lsq_disparity | 0.0661 | 0.438 | 0.998 | 0.0881 |
+| `Depth-Anything-V2-Metric-Indoor-Small-hf` | none | 0.2489 | 1.062 | 0.435 | 1.0000 |
+| `Depth-Anything-V2-Metric-Indoor-Small-hf` | median | 0.1267 | 1.111 | 0.706 | 0.7532 |
+| `Depth-Anything-V2-Metric-Indoor-Small-hf` | lsq_depth | 0.1394 | 0.660 | 0.883 | 1.0012 |
+| `Depth-Anything-V2-Metric-Indoor-Small-hf` | lsq_disparity | 0.1625 | 1.279 | 0.678 | 1.0978 |
+
+* **Giải thích khác biệt:** Bản **relative** cho kết quả rất kém ở `none`/`median`/`lsq_depth` nhưng nhảy vọt lên **AbsRel = `0.0661`, `δ1 = 0.998`** (`xyz_p95_m = 0.9946 m`) khi căn đúng trong không gian **disparity** — đúng như phân tích với predictor `relative` giả lập (`0.0397`), dù ảnh MuJoCo là màu phẳng không kết cấu ngoài phân phối huấn luyện. Ngược lại, bản **Metric-Indoor** đã dự đoán trực tiếp theo mét nên hàng `none` dùng ngay được (`AbsRel = 0.2489`), còn `median` (`0.1267`) hoặc `lsq_depth` (`0.1394`, `δ1 = 0.883`) tốt hơn `lsq_disparity` (`0.1625`) vì đầu ra đã là depth mét chứ không phải inverse depth.
+
+2. **Trên ảnh thật TUM RGB-D (`results/tum_hf.csv`):**
+
+| Mật độ | `nearest` (AbsRel / xyz_p95) | `linear` (AbsRel / xyz_p95) | `hf_sparse_aligned` (AbsRel / xyz_p95 / δ1) |
+|---|---:|---:|---:|
+| 1 % | 0.0281 / 0.142 m | 0.0302 / 0.262 m | 0.0399 / 0.281 m / 0.984 |
+| 5 % | 0.0126 / 0.054 m | 0.0146 / 0.118 m | 0.0399 / 0.283 m / 0.983 |
+| 10 % | 0.0088 / 0.033 m | 0.0102 / 0.072 m | 0.0399 / 0.287 m / 0.982 |
+
+* `hf_sparse_aligned` gần như giữ nguyên hiệu năng dù chỉ dùng **1 %** điểm depth thưa để căn `s, t` (`AbsRel = 0.0399`, `δ1 = 0.984` cao hơn cả `nearest`/`linear` ở 1 %). Tuy nhiên khi mật độ lên `5–10%` và điểm phân bố đều trên ảnh thật, nội suy thuần `nearest` bám sát bề mặt đo thật hơn (`AbsRel = 0.0088`, `xyz_p95 = 0.033 m`) vì phép căn affine toàn cục của `hf_sparse_aligned` không sửa được sai số hình học cục bộ của mạng đơn ảnh.
+
 ## Dùng AI
 
 Dùng AI hỗ trợ kiểm tra môi trường máy tính, triển khai các hàm TODO 1–9 theo đặc tả docstring, chạy kiểm thử và tổng hợp số liệu từ `results.json` vào báo cáo.
